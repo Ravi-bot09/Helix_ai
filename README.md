@@ -1,119 +1,115 @@
-# HelixAI
+# Helix AI
 
-**AI-powered cloud infrastructure monitoring platform** — built as a portfolio project by Ravi Yadav 
-HelixAI  ingests service logs, is designed to detect anomalies, and uses LLM agents to diagnose root causes automatically — instead of an engineer manually digging through logs to figure out why something broke. Results are meant to surface on a real-time dashboard.
+Infrastructure monitoring portfolio project by Ravi Yadav. React/Vite frontend, Node.js/Express API, MongoDB Atlas storage.
 
-> This is an actively developed portfolio project, not a finished product. See [Current Status](#current-status) below for exactly what's built vs. planned
----
+## What changed in this release
 
-## What it does (concept)
+- A separate MongoDB collection, `helix_demo_logs`, stores exactly **4,000 synthetic events** for five services: payments, authentication, inventory, notifications and API gateway (800 each).
+- GET `/api/demo/logs` lazily seeds the collection on its first request, then randomly samples **one stored event per service** per request. Stable IDs and upserts make initialization repeatable; the original logs and incidents collections are neither cleared nor overwritten.
+- Demo playback refreshes every five seconds (configurable), without new database inserts after initialization and without a local log simulator. The frontend maintains a session-local rolling history of 50 replayed events and 12 latency snapshot points.
+- Updated dashboard: five service cards, data-source indicator, totals, sampled severity counts and latency, charts, searchable/filterable log table, pagination, event details, connection/loading/error handling, pause/resume and manual refresh.
+- Switch to **API mode** to read latest stored records from existing `/api/logs` and incidents from `/api/incidents`. API mode uses polling, not WebSockets. The default tenant is `demo-tenant` to keep the portfolio view limited to sample data.
+- AI diagnosis, anomaly detection and authentication are **not implemented** by this release. Demo events do not create incidents. The displayed log severity is an event level, not a claim about service health. Original synthetic event timestamps are retained; refresh timestamps show playback time.
 
-1. **Log ingestion** — services post logs to a central API
-2. **Anomaly detection** — flag unusual patterns (error spikes, traffic surges, repeated failures)
-3. **AI root-cause diagnosis** — an LLM agent (LangChain.js + Gemini) reasons about *why* the anomaly happened, using the actual log data
-4. **Incident tracking** — diagnosis gets recorded as an incident (service, status, message)
-5. **Real-time dashboard** — incidents and status changes push live to the UI via Socket.IO
+## Update your existing GitHub project (Windows)
 
-The core idea: traditional monitoring tools show you *that* something broke. HelixAI aims to also explain *why*, automatically.
+1. Make sure your current working changes are saved. Extract the ZIP to a separate folder.
+2. Copy the contents of the extracted `Helix_ai-main` folder over your **existing** Helix_ai repository. Do not replace its `.git` directory, personal config files or `.env.local`. The ZIP contains no secrets, no `.git` and no installed dependencies.
+3. Open PowerShell in the existing repository and test:
 
----
+   ```powershell
+   cd backend
+   npm ci
+   npm test
+   cd ../frontend
+   npm ci
+   npm run lint
+   npm run build
+   cd ..
+   git status
+   ```
 
-## Tech stack
+4. Review the changes before committing. Stage only the intended files:
 
-| Layer | Tech |
-|---|---|
-| Frontend | React (Vite), Tailwind CSS |
-| Backend | Node.js, Express |
-| Database | MongoDB (Mongoose) |
-| AI / diagnosis | LangChain.js + Gemini API (Google AI Studio) |
-| Real-time | Socket.IO |
-| Planned | JWT auth, Redis, AWS SDK, Docker, GitHub Actions |
+   ```powershell
+   git add README.md backend frontend
+   git commit -m "Add Helix AI demo playback and monitoring dashboard"
+   git push origin main
+   ```
 
----
+   Existing untracked secrets should never be committed. Check `git status` before and after staging. A previously tracked secret must be removed from Git separately.
 
-## Current status
+## Render backend
 
-**✅ Done**
-- Backend skeleton: Express server, MongoDB connection via Mongoose
-- `Incident` model and REST API (`POST /api/incidents`, `GET /api/incidents`)
-- `Log` model and REST API (`POST /api/logs`, `GET /api/logs`) — supports filtering by agent/level/tenant and pagination
-- `log-simulator.js` — generates realistic fake log traffic (weighted info/warn/error) for testing the pipeline without a real cloud source
-- Frontend skeleton: React + Vite + Tailwind, fetches and displays incidents as live status-colored agent boxes
-- Dashboard: clicking an agent box selects it (`selectedAgent` state wired up)
+Use the existing Render Node web service. No second instance or background worker is needed.
 
-**🚧 In progress**
-- Dashboard: rendering the selected agent's incident history (the actual detail view)
-- End-to-end verification of the log ingestion pipeline
+| Setting | Value |
+| --- | --- |
+| Root Directory | `backend` |
+| Build Command | `npm ci` |
+| Start Command | `npm start` |
+| Health Check Path | `/health` |
 
-**📋 Planned**
-- Anomaly detection logic (rule-based to start — e.g. error-rate thresholds)
-- LangChain.js + Gemini integration for AI-driven root-cause diagnosis
-- Socket.IO real-time layer (push incidents/diagnoses to the dashboard live)
-- JWT auth, Redis caching, real AWS CloudWatch log ingestion (replacing the simulator), Docker, CI/CD
+Environment:
 
----
+- `DATABASE_URL`: existing MongoDB Atlas connection string (server-only).
+- `FRONTEND_URL`: `https://helix-ai-sand.vercel.app` (no trailing slash).
+- `NODE_ENV`: `production`.
 
-## Architecture notes
+Allow the service's outbound addresses in MongoDB Atlas. After deployment, open `https://helix-ai-ueig.onrender.com/api/demo/logs`. The first request may take a while if the instance is asleep or the collection needs initialization. A successful response has `poolSize: 4000`, `count: 5`, `services: [...]` and `logs: [...]`. Opening it again returns another random sample. Subsequent requests do not insert new records. You can check the `helix_demo_logs` collection in Atlas.
 
-- **Why MongoDB:** incident/log data varies in shape by service — a document store fits better than forcing a rigid relational schema.
-- **Why LangChain + Gemini:** free-tier friendly (no credit card required via Google AI Studio), and LangChain makes it straightforward to compose a multi-step reasoning chain for diagnosis rather than relying on a single prompt.
-- **Detection vs. prevention:** HelixAI is an observability/triage layer, not a security tool. It's designed to flag and explain anomalies (including malicious-traffic-shaped ones, like spikes correlated with failed auth attempts) — it does not block or prevent attacks. A real deployment would pair this with dedicated tooling (WAF, GuardDuty, rate limiting) for prevention.
-- **Log source:** currently a local simulator standing in for a real feed. The `/api/logs` endpoint is designed so a real source (AWS CloudWatch Logs API, Fluent Bit/Fluentd) could post to the same endpoint without changing the rest of the pipeline.
+## Vercel frontend
 
----
+Use your existing Vercel project (Vite, root `frontend`, build `npm run build`, output `dist`, install `npm ci`).
 
-## Project structure
+| Build environment variable | Value |
+| --- | --- |
+| `VITE_API_URL` | `https://helix-ai-ueig.onrender.com` |
+| `VITE_DEMO_MODE` | `true` (default when omitted) |
+| `VITE_LIVE_TENANT_ID` | `demo-tenant` (default) |
 
-```
-projects/
-├── backend/
-│   ├── config/
-│   ├── db/
-│   ├── models/         # Incident, Log schemas
-│   ├── routes/         # /api/incidents, /api/logs
-│   ├── log-simulator.js
-│   ├── app.js
-│   └── server.js
-└── frontend/
-    ├── src/
-    └── vite.config.js
-```
+The Demo/API switch is also available in the UI and the active choice is retained for the browser session. Rebuild/redeploy Vercel after changing a VITE variable. Keep credentials and API keys out of VITE variables.
 
----
+Deploy the backend first (or wait for both automatic builds), then visit `https://helix-ai-sand.vercel.app`. Hard refresh if the old page is cached. The five cards should change after each successful rotation. A random sample can occasionally repeat an individual event.
 
-## Running it locally
+Render can still sleep when idle, so the first request may take longer. Playback only happens while the dashboard is open and unpaused; no permanently running simulator is required.
 
-**Backend**
-```bash
+## Local development
+
+Node 24 is recommended (matches the existing Render runtime and Vite's supported Node versions). Configure backend `config/config.env` (ignored by Git) with a development MongoDB connection string and optional frontend origin. Frontend `.env.example` documents settings; copy to `.env.local` if needed.
+
+```powershell
 cd backend
-npm install
-node server.js
+npm ci
+npm start
 ```
 
-**Frontend**
-```bash
+In a separate terminal:
+
+```powershell
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-**Simulate log traffic** (in a separate terminal, backend must be running)
-```bash
-cd backend
-node log-simulator.js
-```
+Open the Vite URL. The standalone `backend/log-simulator.js` remains available for testing ingestion in API mode, but it is optional for Demo mode.
 
-You'll need a MongoDB instance running locally (or a connection string in your config) and, once the AI layer is built, a Gemini API key from Google AI Studio.
+## API reference
 
----
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET | `/health` | Process health |
+| GET | `/api/demo/logs` | Five randomly sampled demo records; pool size 4,000 |
+| GET | `/api/logs?tenantId=demo-tenant&limit=50&page=1` | Existing log query with pagination and optional `level`, `agentname` filters |
+| POST | `/api/logs` | Existing log ingestion |
+| GET | `/api/incidents?tenantId=demo-tenant` | Existing incident records |
 
-## Roadmap
+**Security:** the existing APIs have no authentication or tenant authorization. CORS is not access control. Use synthetic data only and do not ingest customer logs or credentials until authenticated ingestion and tenant-scoped access are implemented. API mode is a data-source switch for development, not a production access-control mechanism.
 
-- [x] Backend + frontend skeleton
-- [x] Incident API
-- [x] Log ingestion API + simulator
-- [ ] Dashboard: incident history view
-- [ ] Anomaly detection logic
-- [ ] AI diagnosis (LangChain + Gemini)
-- [ ] Real-time updates (Socket.IO)
-- [ ] Auth, caching, real cloud log source, containerization, CI/CD
+## Verification
+
+- `cd backend; npm test`: seed size, stable IDs, service distribution, mocked database initialization/read-only sampling, Express response and CORS.
+- `cd frontend; npm run lint; npm run build`: React lint and production build.
+
+Tests use synthetic data and mocked database operations; they do not connect to your credentials or change the hosted deployment.
+- Local Chromium smoke test against mocked HTTP responses: rendering, five service cards, 5-second polling, pause/resume, manual refresh, search, event details, API mode and mobile overflow check. The hosted APIs and a live MongoDB deployment still require verification after pushing to GitHub.
