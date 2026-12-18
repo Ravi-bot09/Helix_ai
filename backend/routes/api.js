@@ -42,6 +42,18 @@ router.get("/logs", async (req, res) => {
     return res.status(500).json({ error: err.message });
   }
 });
+router.get("/incidents", async (req, res) => {
+    try {
+        const incidents = await Incident.find()
+            .sort({ createdAt: -1 })
+            .limit(200);
 
+        return res.json(incidents);
+    } catch (error) {
+        return res.status(500).json({
+            error: "Failed to fetch incidents"
+        });
+    }
+});
 module.exports = Incident;
 module.exports = router;

@@ -9,8 +9,9 @@
  */
 
 
-
-const API_URL = 'http://localhost:3000/api/logs'; //local server 
+const API_URL =
+    process.env.LOG_API_URL ||
+    "http://localhost:3000/api/logs";
 
 const AGENTS = ['payment-service', 'auth-service', 'inventory-service', 'notification-service'];
 const LEVELS = ['info', 'warn', 'error'];

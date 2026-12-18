@@ -32,7 +32,7 @@ function App() {
   useEffect(() => {
     async function apicall() {
       //api fetch from backend
-      const url = "http://localhost:3000/api/incidents";
+      const url = `${import.meta.env.VITE_API_URL || "http://localhost:3000"}/api/incidents`;
       try {
         const response = await fetch(url);
         if (!response.ok) {
